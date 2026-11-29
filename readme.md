@@ -10,7 +10,7 @@ Stancy Bot - A Voice Channel Creation Bot for Gamers With Jobs
 
 * Copy `config.json.sample` to `config.json` and edit the values to your secrets
 * Copy `.env.example` to `.env` and set `BOT_CONFIG` to the path of that config file
-* Install [Bun](https://bun.sh) 1.4.4 (see `packageManager` in `package.json`)
+* Install [Bun](https://bun.sh) 1.4.5 (see `packageManager` in `package.json`)
 * Install package dependencies: `bun install`
 * Run the bot: `bun run start`
 * Run tests: `bun test`
