@@ -1,0 +1,23 @@
+# Feature Map Notes
+
+Hand-written seed-and-reach notes for every slash command in Stancy Bot. Keep one `## /<name>` section per command in `src/commands/slash/` with `- Seed:` and `- Reach:` lines (`bun run control map --check` enforces sync).
+
+## /ping
+
+- Seed: No persisted state required.
+- Reach: Run `/ping` in any channel (or replay via `bun run control execute scripts/control-fixtures/ping.js`).
+
+## /settings
+
+- Seed: Default guild settings are ensured automatically in `{dataDir}/settings.sqlite`.
+- Reach: Run `/settings` as an Administrator (or member with `adminRole`) to inspect or edit guild overrides.
+
+## /status
+
+- Seed: No persisted state required.
+- Reach: Run `/status` in any channel (or replay via `bun run control execute scripts/control-fixtures/ping.js`) to view uptime, memory, and runtime details.
+
+## /voice-create
+
+- Seed: Isolated sample feature; in a live guild, create an `on-demand voice` category (or configure `FALLBACK_PARENT_ID`).
+- Reach: Run `/voice-create` in a guild channel to create a temporary voice channel; empty channels clean up via `src/events/voiceStateUpdate.js`.

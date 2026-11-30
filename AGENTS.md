@@ -1,5 +1,23 @@
 # Agent Guidance
 
+## Quick Map
+
+Read only what applies to your task:
+
+- **Building blocks & code roots:** [docs/primitives.md](docs/primitives.md) — open before adding or editing code, reuse existing primitives, and read every listed ADR.
+- **Decisions ("the no"):** [docs/adr/](docs/adr/) — data migrations ([0001](docs/adr/0001-data-scope-changes-need-migration.md)), PR scope ([0002](docs/adr/0002-pr-scope-and-approved-design.md)), hesitate list ([0003](docs/adr/0003-agent-defaults-to-no.md)).
+- **Feature Map:** [docs/feature-map/INDEX.md](docs/feature-map/INDEX.md) + [notes.md](docs/feature-map/notes.md) (`bun run control map --write` after changing slash commands).
+- **Merge gate & risk tiers:** [docs/merge-policy.md](docs/merge-policy.md), `.github/ship-pr.json`, `.agents/skills/ship-pr/SKILL.md`.
+- **Cleanup sweeps & friction:** [docs/cleanup-automations.md](docs/cleanup-automations.md), `.agents/skills/friction-log/SKILL.md`.
+- **Rollback:** [docs/runbooks/rollback.md](docs/runbooks/rollback.md).
+- **Verify locally (matches CI):** `bun run verify` (Biome lint + `bun test` + `bun run control map --check`).
+- **Local command replay:** `bun run control doctor` and `bun run control execute scripts/control-fixtures/ping.js` (see `.agents/skills/control-stancy/SKILL.md`).
+- **Git hooks:** `bun run hooks:install` enables `.githooks/pre-push` (`bun run lint`).
+
+## Cleanup tickets
+
+If a PR leaves behind a compatibility shim, legacy code path, temporary flag, or preserved old records, file a `Cleanup:` issue in Linear (team `Furtivespy` / `FUR`, project `Stancy Bot`, label `cleanup`, plus `needs-decision` if one-way) and link it under `## Cleanup` in the PR body rather than writing `none`.
+
 ## Linear
 
 This repo's Linear project is **Stancy Bot** (team **Furtivespy**, key `FUR`).
