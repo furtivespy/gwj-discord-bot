@@ -30,18 +30,40 @@ branch inside `ship-pr`** (any new commit makes QA's `Head` SHA stale).
    `profile:high-risk` escalation also makes it high.
 4. **Gather state and ask for the next step:**
 
+   Normalize `gh pr view` into the `kcd-skills` schema (`npx kcd-skills@latest autopilot ship-pr --schema` prints the full format). `gh`'s `statusCheckRollup` returns uppercase values (`COMPLETED`, `SUCCESS`, `SKIPPED`) that `kcd-skills` rejects unless mapped to lowercase `success | failure | pending | neutral`:
+
    ```sh
-   gh pr view <n> --json number,url,state,isDraft,mergeable,mergeStateStatus,headRefOid,statusCheckRollup,reviewDecision,body
+   gh pr view <n> --json number,url,state,isDraft,mergeable,mergeStateStatus,headRefOid,statusCheckRollup,reviewDecision --jq '{
+     number,
+     url,
+     state,
+     draft: .isDraft,
+     conflicts: (.mergeable == "CONFLICTING" or .mergeStateStatus == "DIRTY"),
+     behind: (.mergeStateStatus == "BEHIND"),
+     headSha: .headRefOid,
+     reviewDecision: (if .reviewDecision == "" then null else .reviewDecision end),
+     checks: [(.statusCheckRollup // [])[] | ({
+       name: (.name // .context),
+       status: (
+         if .__typename == "StatusContext" then
+           ({SUCCESS: "success", PENDING: "pending", EXPECTED: "pending"}[.state] // "failure")
+         elif .status != "COMPLETED" then
+           "pending"
+         else
+           ({SUCCESS: "success", SKIPPED: "neutral", NEUTRAL: "neutral"}[.conclusion] // "failure")
+         end
+       )
+     } + (if (.detailsUrl // .targetUrl) then {url: (.detailsUrl // .targetUrl)} else {} end))],
+     reviews: []
+   }' > state.json
    npx kcd-skills@latest autopilot ship-pr --input state.json --risk <tier> --json
    ```
 
-   `npx kcd-skills@latest autopilot ship-pr --schema` prints the state format.
-   Map checks to `{name, status}` (for example `lint`, `test`, and
-   `docker-build`), and set `headSha` to `headRefOid`.
+   Read the PR body (`gh pr view <n> --json body --jq .body`) to verify Step 2's `<!-- qa-status -->` block (check names here are for example `lint`, `test`, and `docker-build`).
 
    QA Department writes a PR block rather than a GitHub review, so add
-   `{"login": "qa-department", "state": "COMMENTED"}` to `reviews` **only when all
-   four hold**: `Verdict: PASS`, `Depth` satisfies the diff/profile (never
+   `{"login": "qa-department", "state": "COMMENTED"}` to `reviews` in `state.json`
+   **only when all four hold**: `Verdict: PASS`, `Depth` satisfies the diff/profile (never
    `skip` for runtime code or dependency bumps), `Head` equals the current
    `headRefOid`, and `For you to test` is `none`. If `Head` is stale or
    `For you to test` is not `none`, **park for the owner**: do not merge,

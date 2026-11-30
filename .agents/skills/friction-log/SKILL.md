@@ -31,20 +31,28 @@ on (fix them there).
 
 ## How to file
 
-1. **Search first.** List open issues with label `friction` in the project and
-   skip yours if one already covers it. Add a comment with what you saw instead.
-2. **One papercut per issue.**
-3. **Title:** what is wrong, in one line (`bun test fails on stale node_modules`).
-4. **Description:** use these headings.
+1. **Search first.** List open issues with label `friction` in the **Stancy Bot**
+   project and skip yours if one already covers it. Add a comment with what you
+   saw instead.
+2. **Project (required):** always assign the issue to Linear team **Furtivespy**
+   (`FUR`) and project **Stancy Bot** (e.g., pass `project: "Stancy Bot"` via
+   Linear MCP). If your runner's issue tool (such as T3 Code's built-in
+   `create_issue`) does not expose Linear `project` or `priority` fields, prefix
+   the title with `Stancy Bot: ` and put `Project: Stancy Bot` and
+   `Priority: <level>` at the top of the description so it never lands
+   unassigned without context.
+3. **One papercut per issue.**
+4. **Title:** what is wrong, in one line (`bun test fails on stale node_modules`).
+5. **Description:** use these headings.
    - What happened
    - What you expected or wanted
    - How to reproduce (exact commands, branch or commit)
    - Cost (time, retries, wrong output)
    - Relevant files or commands
-5. **Labels:** `friction`. Add `needs-decision` when fixing it needs the owner's
+6. **Labels:** `friction`. Add `needs-decision` when fixing it needs the owner's
    call (a product choice, or anything on the hesitate list in
    [ADR 0003](../../../docs/adr/0003-agent-defaults-to-no.md)).
-6. **Priority** (Linear's field):
+7. **Priority** (Linear's field):
 
    | Priority | Use when |
    | --- | --- |
@@ -54,7 +62,7 @@ on (fix them there).
    | Low | Nice to have; batch it with nearby work |
 
    Leave no issue without a priority.
-7. **Keep secrets and user data out:** no tokens, `.env` contents, Discord user
+8. **Keep secrets and user data out:** no tokens, `.env` contents, Discord user
    or guild IDs from production, or log lines that contain them.
 
 ## Linking
