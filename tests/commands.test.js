@@ -268,6 +268,104 @@ describe.skipIf(!VoiceCreate)("/voice-create", () => {
       },
     ]);
   });
+
+  test("records the room name and creator when a voice channel is created", async () => {
+    const voiceRooms = memoryStore();
+    const infoLogs = [];
+    const logger = {
+      ...silentLogger(),
+      info(message, source) {
+        infoLogs.push({ message, source });
+      },
+    };
+    const voiceCreate = new VoiceCreate({ logger });
+    const created = {
+      id: "voice-rec-1",
+      name: "Board Games",
+      toString: () => "<#voice-rec-1>",
+    };
+    const reply = async (payload) => {
+      reply.calls = [...(reply.calls || []), payload];
+    };
+
+    await voiceCreate.execute({
+      guildId: "guild-9",
+      user: { id: "user-42", username: "will", tag: "will#0001" },
+      options: { getString: () => "Board Games" },
+      guild: {
+        id: "guild-9",
+        channels: {
+          cache: { find: () => undefined },
+          create: async () => created,
+        },
+      },
+      client: { logger, voiceRooms },
+      reply,
+    });
+
+    const stored = voiceRooms.get("voice-rec-1");
+    expect(stored).toMatchObject({
+      channelId: "voice-rec-1",
+      guildId: "guild-9",
+      roomName: "Board Games",
+      creatorId: "user-42",
+      creatorUsername: "will",
+      creatorTag: "will#0001",
+      deletedAt: null,
+    });
+    expect(typeof stored.createdAt).toBe("string");
+    expect(
+      infoLogs.some(
+        (entry) =>
+          entry.message.includes("Board Games") &&
+          entry.message.includes("will#0001") &&
+          entry.message.includes("user-42")
+      )
+    ).toBe(true);
+    expect(reply.calls[0].content).toBe("Created <#voice-rec-1> - Click to hop in!");
+  });
+
+  test("still replies with the created channel when recording fails", async () => {
+    const loggedErrors = [];
+    const logger = {
+      ...silentLogger(),
+      error(err, source) {
+        loggedErrors.push({ err, source });
+      },
+    };
+    const storageError = new Error("disk full");
+    const brokenStore = {
+      set() {
+        throw storageError;
+      },
+    };
+    const voiceCreate = new VoiceCreate({ logger });
+    const reply = async (payload) => {
+      reply.calls = [...(reply.calls || []), payload];
+    };
+
+    await voiceCreate.execute({
+      guildId: "guild-9",
+      user: { id: "user-42", username: "will", tag: "will#0001" },
+      options: { getString: () => "Raid Night" },
+      guild: {
+        id: "guild-9",
+        channels: {
+          cache: { find: () => undefined },
+          create: async () => ({
+            id: "voice-rec-2",
+            name: "Raid Night",
+            toString: () => "<#voice-rec-2>",
+          }),
+        },
+      },
+      client: { logger, voiceRooms: brokenStore },
+      reply,
+    });
+
+    expect(loggedErrors).toEqual([{ err: storageError, source: "voiceCreate.js" }]);
+    expect(reply.calls[0].content).toBe("Created <#voice-rec-2> - Click to hop in!");
+  });
 });
 
 function settingsClient() {

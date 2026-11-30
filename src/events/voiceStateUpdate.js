@@ -1,6 +1,9 @@
 import Event from "../base/Event.js";
 import EventTypes from "../base/EventTypes.js";
-import { shouldDeleteEmptyOnDemandChannel } from "../util/onDemandVoice.js";
+import {
+  recordVoiceRoomDeletion,
+  shouldDeleteEmptyOnDemandChannel,
+} from "../util/onDemandVoice.js";
 
 // Sample on-demand voice feature. Delete this file together with
 // src/commands/slash/voiceCreate.js (and optionally src/util/onDemandVoice.js)
@@ -21,6 +24,13 @@ class VoiceStateUpdate extends Event {
     if (!shouldDeleteEmptyOnDemandChannel(oldState, newState)) return;
     try {
       await oldState.channel.delete();
+    } catch (error) {
+      this.client.logger.error(error, "voiceStateUpdate.js");
+      return;
+    }
+
+    try {
+      recordVoiceRoomDeletion(this.client, oldState.channelId);
     } catch (error) {
       this.client.logger.error(error, "voiceStateUpdate.js");
     }

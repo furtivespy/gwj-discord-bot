@@ -5,7 +5,9 @@ import {
 } from "discord.js";
 import SlashCommand from "../../base/SlashCommand.js";
 import {
+  buildVoiceRoomRecord,
   findOnDemandCategory,
+  recordVoiceRoomCreation,
   resolveOnDemandParent,
 } from "../../util/onDemandVoice.js";
 
@@ -75,8 +77,22 @@ class VoiceCreate extends SlashCommand {
         parent: resolveOnDemandParent(interaction.guild.channels.cache),
       });
 
+      const recordInput = {
+        channel,
+        guildId: interaction.guildId ?? interaction.guild?.id ?? null,
+        roomName: name,
+        user: interaction.user,
+      };
+      let record;
+      try {
+        record = recordVoiceRoomCreation(interaction.client, recordInput);
+      } catch (recordError) {
+        interaction.client.logger.error(recordError, "voiceCreate.js");
+        record = buildVoiceRoomRecord(recordInput);
+      }
+
       interaction.client.logger.info(
-        `created voice channel ${name} in ${category?.name}`,
+        `created voice channel ${record.roomName} [${record.channelId ?? "unknown"}] by ${record.creatorTag ?? "unknown"} (${record.creatorId ?? "unknown"}) in ${category?.name}`,
         "voiceCreate.js"
       );
 

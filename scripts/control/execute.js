@@ -122,6 +122,7 @@ async function createSession(base = {}, sharedResults = []) {
 
   const makeChannel = (cid) => ({
     id: cid,
+    name: "general",
     async send(payload) {
       const id = `msg-${nextMessageId++}`;
       const record = {
@@ -158,9 +159,26 @@ async function createSession(base = {}, sharedResults = []) {
 
   const channel = makeChannel(channelId);
   const channelsCache = new Collection([[channelId, channel]]);
+  let nextChannelId = 1;
   const guild = {
     id: guildId,
     ownerId: base.ownerId || "owner-1",
+    channels: {
+      cache: channelsCache,
+      async create(options) {
+        const id = `created-channel-${nextChannelId++}`;
+        const created = {
+          id,
+          guildId,
+          name: options.name,
+          type: options.type,
+          parent: options.parent ?? null,
+          toString: () => `<#${id}>`,
+        };
+        channelsCache.set(id, created);
+        return created;
+      },
+    },
     roles: {
       cache: new Collection([
         ["role-mod", { id: "role-mod", name: defaultSettings.modRole }],
@@ -186,7 +204,9 @@ async function createSession(base = {}, sharedResults = []) {
     },
     permLevels,
     levelCache: buildLevelCache(permLevels),
+    dataDir,
     settings,
+    dataStores: [settings],
     logger,
     slash_commands: new Collection(),
     guilds: { cache: guildsCache },
@@ -255,6 +275,7 @@ async function createSession(base = {}, sharedResults = []) {
       replied: false,
       user: {
         id: userId,
+        username: userId,
         tag: `${userId}#0001`,
         displayAvatarURL: () => "https://example.com/user.png",
       },
@@ -354,7 +375,11 @@ async function createSession(base = {}, sharedResults = []) {
       });
     },
     cleanup() {
-      settings.close();
+      for (const store of client.dataStores) {
+        if (typeof store?.close === "function") {
+          store.close();
+        }
+      }
       fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
     },
   };

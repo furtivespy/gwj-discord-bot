@@ -79,6 +79,7 @@ class DiscordBot extends Client {
     this.levelCache = buildLevelCache(this.permLevels);
     this.qaUnlockAdminCommands = isQaUnlockAdminCommands();
 
+    this.dataDir = dataDir;
     this.settings = new BunEnmap({
       name: "settings",
       cloneLevel: "deep",
