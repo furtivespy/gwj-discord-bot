@@ -3,6 +3,7 @@ import { Collection } from "discord.js";
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { pathToFileURL } from "url";
 import { listJsFiles } from "../src/handlers/discover.js";
 import loadEvents from "../src/handlers/events.js";
 import {
@@ -105,13 +106,17 @@ function envVarsReferencedInSrc() {
   return [...names].sort();
 }
 
-function symlinkWithout(fromDir, toDir, skipNames) {
+function reexportWithout(fromDir, toDir, skipNames) {
   fs.mkdirSync(toDir, { recursive: true });
   for (const file of listJsFiles(fromDir)) {
     if (skipNames.has(path.basename(file))) continue;
     const dest = path.join(toDir, path.relative(fromDir, file));
     fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.symlinkSync(file, dest);
+    const targetUrl = JSON.stringify(pathToFileURL(file).href);
+    fs.writeFileSync(
+      dest,
+      `import * as mod from ${targetUrl};\nexport * from ${targetUrl};\nexport default mod.default;\n`
+    );
   }
 }
 
@@ -137,8 +142,9 @@ describe("voice feature isolation", () => {
     const commandsPath = path.join(tmp, "commands");
     const eventsPath = path.join(tmp, "events");
     try {
-      symlinkWithout(COMMANDS_DIR, commandsPath, new Set(["voiceCreate.js"]));
-      symlinkWithout(EVENTS_DIR, eventsPath, new Set(["voiceStateUpdate.js"]));
+      fs.writeFileSync(path.join(tmp, "package.json"), '{"type":"module"}\n');
+      reexportWithout(COMMANDS_DIR, commandsPath, new Set(["voiceCreate.js"]));
+      reexportWithout(EVENTS_DIR, eventsPath, new Set(["voiceStateUpdate.js"]));
 
       const client = fakeClient();
       const commands = await loadSlashCommands(client, {
