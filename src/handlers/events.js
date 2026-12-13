@@ -56,7 +56,5 @@ async function loadEvents(botClient, options = {}) {
   return loaded;
 }
 
-loadEvents.handleWithCatch = handleWithCatch;
-
 export { handleWithCatch, bindEvent, loadEvents };
 export default loadEvents;

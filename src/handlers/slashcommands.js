@@ -106,9 +106,5 @@ async function loadAndMaybeRegister(botClient, options = {}) {
   return commands;
 }
 
-loadAndMaybeRegister.loadSlashCommands = loadSlashCommands;
-loadAndMaybeRegister.registerSlashCommands = registerSlashCommands;
-loadAndMaybeRegister.resolveDevGuildId = resolveDevGuildId;
-
 export { loadSlashCommands, registerSlashCommands, resolveDevGuildId };
 export default loadAndMaybeRegister;
