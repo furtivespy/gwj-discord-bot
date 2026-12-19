@@ -15,7 +15,7 @@ Hand-written seed-and-reach notes for every slash command in Stancy Bot. Keep on
 ## /status
 
 - Seed: No persisted state required.
-- Reach: Run `/status` in any channel (or replay via `bun run control execute scripts/control-fixtures/ping.js`) to view uptime, memory, and runtime details.
+- Reach: Run `/status` in any channel to view version, uptime, and server count.
 
 ## /voice-create
 

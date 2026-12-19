@@ -15,7 +15,7 @@ Stancy Bot - A Voice Channel Creation Bot for Gamers With Jobs
 * Run the bot: `bun run start`
 * Run tests: `bun test`
 
-`bunfig.toml` sets `install.minimumReleaseAge = 172800` (48 hours). `bun install` and `bun update` skip npm versions published more recently than that, so a compromised fresh publish is not pulled automatically. The lockfile is regenerated with this gate in effect. Verified: `bun add dotenv@18.0.9` (published less than 48 hours before this review) fails with `blocked by minimum-release-age: 172800 seconds`; 18.0.8 installs. There is no Dependabot or Renovate config in this repo; when one is added, give it the same 48-hour cooldown.
+`bunfig.toml` sets `install.minimumReleaseAge = 172800` (48 hours). `bun install` and `bun update` skip npm versions published more recently than that, so a compromised fresh publish is not pulled automatically. The lockfile is regenerated with this gate in effect. There is no Dependabot or Renovate config in this repo; when one is added, give it the same 48-hour cooldown.
 
 Required config keys: `token`, `clientId`, `environment`.
 
@@ -122,7 +122,7 @@ Stancy is built with Bun and published to Will's registry as **`gitea.willsulliv
 
 GitHub Actions (same shape as Game Bot):
 
-* `test.yml` — `bun test` on every push and pull request
+* `test.yml` — lint, `bun test`, the feature-map check, and a no-push Docker build on every push and pull request
 * `build-push.yml` — build and push a commit-SHA tag on every push
 * `release.yml` — on merge to `main`, semver-tag and push `vX.Y.Z` + `latest`
 
@@ -162,12 +162,10 @@ docker run -d --name stancy-bot \
 
 ## Dependencies
 
-Every package in `package.json` is imported. None were removed.
+Every runtime package in `package.json` is used. None were removed.
 
-Held back (update would be brand-new or would force a risky rewrite):
+No dependency is currently held back. `.github/workflows/release.yml` pins `K-Phoen/semver-release-action` to commit `1a1fc63a95a12b4bb535b53ab0d861bce53ce89d` (`master` as of 2023-03-11).
 
-* **K-Phoen/semver-release-action@master** — already a floating `master` pin on the release workflow. Changing it is out of scope for a dependency bump.
-
-`moment` is in maintenance mode but is used by the logger for timestamps; it is kept rather than rewritten to `Date`. `dotenv` is still called from `src/bot.js` (`config({ quiet: true })`) even though Bun also auto-loads `.env`. `@discordjs/rest`, `@opentelemetry/api`, `@opentelemetry/resources`, and `@opentelemetry/sdk-trace` are now direct dependencies because the bot `import`s them (they used to arrive only transitively). Tracing loads OpenTelemetry with a dynamic `import()` inside `startTracing()`.
+`moment` is in maintenance mode but is used by the logger for timestamps; it is kept rather than rewritten to `Date`. `dotenv` is still called from `src/bot.js` (`config({ quiet: true })`) even though Bun also auto-loads `.env`. `@opentelemetry/api`, `@opentelemetry/resources`, and `@opentelemetry/sdk-trace` are direct dependencies because `src/util/tracing.js` dynamically `import()`s them. `@discordjs/rest` is a direct dependency because discord.js loads its CJS build and tests import the package; bot source imports `REST` from `discord.js`. Tracing loads OpenTelemetry with a dynamic `import()` inside `startTracing()`.
 
 #### Come [join us on discord](https://discord.com/invite/HfYNSdP)!
