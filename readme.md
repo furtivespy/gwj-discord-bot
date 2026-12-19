@@ -166,6 +166,6 @@ Every runtime package in `package.json` is used. None were removed.
 
 No dependency is currently held back. `.github/workflows/release.yml` pins `K-Phoen/semver-release-action` to commit `1a1fc63a95a12b4bb535b53ab0d861bce53ce89d` (`master` as of 2023-03-11).
 
-`moment` is in maintenance mode but is used by the logger for timestamps; it is kept rather than rewritten to `Date`. `dotenv` is still called from `src/bot.js` (`config({ quiet: true })`) even though Bun also auto-loads `.env`. `@opentelemetry/api`, `@opentelemetry/resources`, and `@opentelemetry/sdk-trace` are direct dependencies because `src/util/tracing.js` dynamically `import()`s them. `@discordjs/rest` is a direct dependency because discord.js loads its CJS build and tests import the package; bot source imports `REST` from `discord.js`. Tracing loads OpenTelemetry with a dynamic `import()` inside `startTracing()`.
+`moment` is in maintenance mode but is used by the logger for timestamps; it is kept rather than rewritten to `Date`. `dotenv` is still called from `src/bot.js` (`config({ quiet: true })`) even though Bun also auto-loads `.env`. `@opentelemetry/api`, `@opentelemetry/resources`, and `@opentelemetry/sdk-trace` are direct dependencies because `src/util/tracing.js` dynamically `import()`s them inside `startTracing()`. `@discordjs/rest` is a direct dependency because `tests/tracing.test.js` imports it; discord.js already depends on `@discordjs/rest` itself, and bot source imports `REST` from `discord.js`.
 
 #### Come [join us on discord](https://discord.com/invite/HfYNSdP)!
