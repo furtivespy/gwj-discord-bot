@@ -10,12 +10,12 @@ Hand-written seed-and-reach notes for every slash command in Stancy Bot. Keep on
 ## /settings
 
 - Seed: Default guild settings are ensured automatically in `{dataDir}/settings.sqlite`.
-- Reach: Run `/settings` as an Administrator (or member with `adminRole`) to inspect or edit guild overrides.
+- Reach: By default Discord shows `/settings` only to members with the Administrator permission (`defaultMemberPermissions`). After it is visible, the bot allows Administrator or higher: the guild `adminRole` (default name `Administrator`), Server Owner, or Bot Owner. `QA_UNLOCK_ADMIN_COMMANDS=1` is QA/dev only: it registers the command without Discord's Administrator gate and skips the runtime Administrator check so a non-admin test account can see and run it.
 
 ## /status
 
 - Seed: No persisted state required.
-- Reach: Run `/status` in any channel (or replay via `bun run control execute scripts/control-fixtures/ping.js`) to view uptime, memory, and runtime details.
+- Reach: Run `/status` in any channel to view version, uptime, and server count.
 
 ## /voice-create
 
