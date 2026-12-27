@@ -26,11 +26,11 @@
     "@opentelemetry/sdk-node": "^0.303.0",
     "@opentelemetry/sdk-trace": "^3.2.0",
     "chalk": "6.0.1",
-    "discord.js": "^14.28.1",
+    "discord.js": "^14.29.0",
     "dotenv": "^18.0.10",
     "moment": "^2.31.0"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11"
+    "@biomejs/biome": "2.6.12"
   }
 }
