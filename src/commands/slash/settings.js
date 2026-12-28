@@ -1,7 +1,8 @@
 import {
-  SlashCommandBuilder,
-  PermissionsBitField,
+  InteractionContextType,
   MessageFlags,
+  PermissionsBitField,
+  SlashCommandBuilder,
 } from "discord.js";
 import SlashCommand from "../../base/SlashCommand.js";
 import {
@@ -32,7 +33,7 @@ class Settings extends SlashCommand {
       .setName(this.help.name)
       .setDescription(this.help.description)
       .setDefaultMemberPermissions(PermissionsBitField.Flags.Administrator)
-      .setDMPermission(false)
+      .setContexts(InteractionContextType.Guild)
       .addSubcommand((subcommand) =>
         subcommand.setName("show").setDescription("Show all guild settings")
       )

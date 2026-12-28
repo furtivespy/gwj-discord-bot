@@ -6,9 +6,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { Collection, MessageFlags, PermissionsBitField } from "discord.js";
+import {
+  Collection,
+  ComponentType,
+  MessageFlags,
+  PermissionsBitField,
+} from "discord.js";
 import BunEnmap from "../../src/db/BunEnmap.js";
 import permLevels from "../../src/config.permissionLevels.js";
+import { hasComponentsV2Flag, toPlainComponent } from "../../src/util/discordV2.js";
 import { buildLevelCache, permlevel } from "../../src/util/permissions.js";
 import { DEFAULT_SETTINGS, getSettings, writeSettings } from "../../src/util/settings.js";
 import { routeInteraction } from "../../src/handlers/interactionRouter.js";
@@ -35,12 +41,57 @@ function embedToText(embed) {
   return parts.length ? parts.join(" | ") : null;
 }
 
+function componentToText(component) {
+  const data = toPlainComponent(component);
+  if (!data) return [];
+
+  if (data.type === ComponentType.TextDisplay) {
+    return typeof data.content === "string" && data.content.length > 0
+      ? [data.content]
+      : [];
+  }
+
+  if (
+    data.type === ComponentType.Container ||
+    data.type === ComponentType.Section
+  ) {
+    const children = Array.isArray(data.components) ? data.components : [];
+    return children.flatMap(componentToText);
+  }
+
+  if (data.type === ComponentType.Collapsible) {
+    const items = Array.isArray(data.items) ? data.items : [];
+    return items.flatMap((rawItem) => {
+      const item = toPlainComponent(rawItem);
+      const parts = [];
+      if (typeof item?.label === "string" && item.label.length > 0) {
+        parts.push(item.label);
+      }
+      if (typeof item?.description === "string" && item.description.length > 0) {
+        parts.push(item.description);
+      }
+      if (Array.isArray(item?.components)) {
+        parts.push(...item.components.flatMap(componentToText));
+      }
+      return parts;
+    });
+  }
+
+  return [];
+}
+
 function summarizePayload(kind, payload) {
-  const text = typeof payload === "string" ? payload : (payload?.content ?? null);
+  const componentText = Array.isArray(payload?.components)
+    ? payload.components.flatMap(componentToText)
+    : [];
+  const rawText = typeof payload === "string" ? payload : (payload?.content ?? null);
+  const text = rawText ?? (componentText.length ? componentText.join("\n") : null);
   return {
     kind,
     text,
     embeds: (payload?.embeds || []).map(embedToText).filter(Boolean),
+    componentText,
+    componentsV2: hasComponentsV2Flag(payload),
     visibility: isEphemeral(payload) ? "ephemeral" : "public",
     components: payload?.components?.length ?? 0,
     files: payload?.files?.length ?? 0,
@@ -116,6 +167,7 @@ async function createSession(base = {}, sharedResults = []) {
   settings.ensure("default", defaultSettings);
 
   const messages = new Map();
+  const sessionEdits = [];
   let nextMessageId = 1;
   const guildId = base.guildId || "guild-control-1";
   const channelId = base.channelId || "channel-control-1";
@@ -129,11 +181,14 @@ async function createSession(base = {}, sharedResults = []) {
         id,
         channelId: cid,
         payload,
+        initialSummary: summarizePayload("channelPost", payload),
         edits: [],
         deleted: false,
         async edit(nextPayload) {
           record.payload = nextPayload;
-          record.edits.push(summarizePayload("messageEdit", nextPayload));
+          const editSummary = summarizePayload("messageEdit", nextPayload);
+          record.edits.push(editSummary);
+          sessionEdits.push({ id, ...editSummary });
           return record;
         },
         async delete() {
@@ -258,6 +313,7 @@ async function createSession(base = {}, sharedResults = []) {
   async function dispatch(kind, label, interactionInit) {
     const beforeLogLen = sessionLogged.length;
     const beforeMsgCount = messages.size;
+    const beforeEditLen = sessionEdits.length;
     const replies = [];
     const autocomplete = [];
     let deferred = 0;
@@ -319,7 +375,8 @@ async function createSession(base = {}, sharedResults = []) {
     const routeResult = await routeInteraction(client, interaction);
     const newMessages = [...messages.values()]
       .slice(beforeMsgCount)
-      .map((m) => ({ id: m.id, ...summarizePayload("channelPost", m.payload) }));
+      .map((m) => ({ id: m.id, ...m.initialSummary }));
+    const newEdits = sessionEdits.slice(beforeEditLen);
 
     const summary = {
       label,
@@ -328,6 +385,7 @@ async function createSession(base = {}, sharedResults = []) {
       deferred,
       replies,
       posts: newMessages,
+      edits: newEdits,
       autocomplete,
       logged: sessionLogged.slice(beforeLogLen),
     };
@@ -427,24 +485,42 @@ async function runFixtureFile(file) {
   }
 }
 
+function formatPayloadExtras(payload, { alwaysShowComponents = false } = {}) {
+  const componentLabel = payload.componentsV2
+    ? `${payload.components} V2 component(s)`
+    : `${payload.components} component row(s)`;
+  return [
+    payload.componentsV2 ? "v2" : null,
+    payload.components || alwaysShowComponents ? componentLabel : null,
+    payload.files ? `${payload.files} file(s)` : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
 function formatSummary(summary) {
   const lines = [summary.label];
   if (summary.denied) lines.push("  DENIED by permission check");
   if (summary.deferred) lines.push(`  deferred reply x${summary.deferred}`);
   for (const post of summary.posts) {
-    lines.push(`  channel post ${post.id}: ${JSON.stringify(post.text)} [${post.components} component row(s)]`);
+    const extras = formatPayloadExtras(post, { alwaysShowComponents: true });
+    lines.push(`  channel post ${post.id}: ${JSON.stringify(post.text)} [${extras}]`);
     for (const embed of post.embeds) {
+      lines.push(`    embed: ${JSON.stringify(embed)}`);
+    }
+  }
+  for (const edit of summary.edits || []) {
+    const extras = formatPayloadExtras(edit);
+    lines.push(
+      `  message edit ${edit.id}: ${JSON.stringify(edit.text)}${extras ? ` [${extras}]` : ""}`
+    );
+    for (const embed of edit.embeds) {
       lines.push(`    embed: ${JSON.stringify(embed)}`);
     }
   }
   for (const reply of summary.replies) {
     const flag = reply.visibility === "ephemeral" ? " (ephemeral)" : "";
-    const extras = [
-      reply.components ? `${reply.components} component row(s)` : null,
-      reply.files ? `${reply.files} file(s)` : null,
-    ]
-      .filter(Boolean)
-      .join(", ");
+    const extras = formatPayloadExtras(reply);
     lines.push(
       `  ${reply.kind}${flag}: ${JSON.stringify(reply.text)}${extras ? ` [${extras}]` : ""}`
     );
@@ -461,14 +537,33 @@ function formatSummary(summary) {
   return lines.join("\n");
 }
 
+function payloadSearchParts(payload) {
+  const parts = [payload.text, ...(payload.embeds || [])];
+  if (Array.isArray(payload.componentText) && payload.componentText.length > 0) {
+    const joined = payload.componentText.join("\n");
+    if (payload.text !== joined) {
+      parts.push(...payload.componentText);
+    }
+  }
+  return parts;
+}
+
 function allText(results) {
   return results
     .flatMap((r) => [
-      ...r.replies.flatMap((p) => [p.text, ...p.embeds]),
-      ...r.posts.flatMap((p) => [p.text, ...p.embeds]),
+      ...(r.replies || []).flatMap(payloadSearchParts),
+      ...(r.posts || []).flatMap(payloadSearchParts),
+      ...(r.edits || []).flatMap(payloadSearchParts),
     ])
     .filter(Boolean)
     .join("\n");
 }
 
-export { allText, createSession, formatSummary, runFixtureFile };
+export {
+  allText,
+  componentToText,
+  createSession,
+  formatSummary,
+  runFixtureFile,
+  summarizePayload,
+};
