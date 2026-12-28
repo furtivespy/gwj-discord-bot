@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ChannelType, MessageFlags } from "discord.js";
+import { ChannelType, InteractionContextType, MessageFlags } from "discord.js";
 import Ping from "../src/commands/slash/ping.js";
 import Settings from "../src/commands/slash/settings.js";
 import Status from "../src/commands/slash/status.js";
@@ -57,6 +57,9 @@ describe("slash command modules", () => {
     expect(settings.data.name).toBe("settings");
     expect(settings.conf.permLevel).toBe("Administrator");
     expect(settings).toBeInstanceOf(Settings);
+    const settingsJson = settings.data.toJSON();
+    expect(settingsJson.contexts).toEqual([InteractionContextType.Guild]);
+    expect(settingsJson.dm_permission).toBeUndefined();
 
     if (VoiceCreate) {
       const voiceCreate = new VoiceCreate({ logger: silentLogger() });
