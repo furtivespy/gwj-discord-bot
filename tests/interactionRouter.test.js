@@ -1,17 +1,56 @@
 import { describe, expect, test } from "bun:test";
-import { Collection, MessageFlags } from "discord.js";
+import { Collection, ComponentType, MessageFlags } from "discord.js";
 import permLevels from "../src/config.permissionLevels.js";
 import {
   BUTTON_ERROR,
   COMMAND_ERROR,
   MODAL_ERROR,
   SELECT_ERROR,
+  buildErrorReplyPayload,
   commandNameFromCustomId,
   findCommandByCustomId,
   routeInteraction,
 } from "../src/handlers/interactionRouter.js";
+import {
+  MAX_V2_COMPONENTS,
+  MAX_V2_TEXT_CHARS,
+  countV2Components,
+  countV2TextDisplayChars,
+  hasComponentsV2Flag,
+  toPlainComponent,
+  walkV2Components,
+} from "../src/util/discordV2.js";
 import { buildLevelCache, permlevel } from "../src/util/permissions.js";
 import { DEFAULT_SETTINGS } from "../src/util/settings.js";
+
+function extractV2Text(payload) {
+  const parts = [];
+  walkV2Components(payload?.components, (comp) => {
+    if (comp.type === ComponentType.TextDisplay && typeof comp.content === "string") {
+      parts.push(comp.content);
+    }
+  });
+  return parts.join("\n");
+}
+
+function expectV2ErrorContainer(payload, { ephemeral = true } = {}) {
+  expect(payload.content).toBeUndefined();
+  expect(payload.embeds).toBeUndefined();
+  expect(hasComponentsV2Flag(payload)).toBe(true);
+  expect(payload.flags).toBe(
+    ephemeral
+      ? MessageFlags.Ephemeral | MessageFlags.IsComponentsV2
+      : MessageFlags.IsComponentsV2
+  );
+  expect(Array.isArray(payload.components)).toBe(true);
+  expect(payload.components).toHaveLength(1);
+  expect(toPlainComponent(payload.components[0]).type).toBe(ComponentType.Container);
+  expect(countV2Components(payload.components)).toBeLessThanOrEqual(MAX_V2_COMPONENTS);
+  expect(countV2TextDisplayChars(payload.components)).toBeLessThanOrEqual(
+    MAX_V2_TEXT_CHARS
+  );
+  return extractV2Text(payload);
+}
 
 function silentLogger() {
   const timing = [];
@@ -229,7 +268,7 @@ describe("interaction router", () => {
     expect(unknownButton.handled).toBe(false);
   });
 
-  test("replies ephemerally when a slash command throws", async () => {
+  test("replies with a private V2 container when a slash command throws", async () => {
     const replies = [];
     const client = clientWithCommands({
       ping: {
@@ -252,15 +291,12 @@ describe("interaction router", () => {
 
     expect(result.handled).toBe(true);
     expect(result.error.message).toBe("boom");
-    expect(replies).toEqual([
-      {
-        content: COMMAND_ERROR,
-        flags: MessageFlags.Ephemeral,
-      },
-    ]);
+    expect(replies).toHaveLength(1);
+    const text = expectV2ErrorContainer(replies[0], { ephemeral: true });
+    expect(text).toContain(COMMAND_ERROR);
   });
 
-  test("uses editReply when a button error happens after defer", async () => {
+  test("uses editReply with a V2 container when a button error happens after defer", async () => {
     const edits = [];
     const client = clientWithCommands({
       ping: {
@@ -282,10 +318,52 @@ describe("interaction router", () => {
       })
     );
 
-    expect(edits).toEqual([{ content: BUTTON_ERROR }]);
+    expect(edits).toHaveLength(1);
+    const text = expectV2ErrorContainer(edits[0], { ephemeral: false });
+    expect(text).toContain(BUTTON_ERROR);
   });
 
-  test("uses the matching ephemeral error copy for selects and modals", async () => {
+  test("edits an existing V2 response with a V2 error container when already replied", async () => {
+    const edits = [];
+    const replies = [];
+    const client = clientWithCommands({
+      ping: {
+        async execute(interaction) {
+          await interaction.reply({
+            components: [
+              {
+                type: ComponentType.Container,
+                components: [
+                  { type: ComponentType.TextDisplay, content: "Initial V2" },
+                ],
+              },
+            ],
+            flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
+          });
+          interaction.replied = true;
+          throw new Error("post-reply failure");
+        },
+      },
+    });
+
+    const result = await routeInteraction(
+      client,
+      baseInteraction({
+        isCommand: () => true,
+        commandName: "ping",
+        reply: async (payload) => replies.push(payload),
+        editReply: async (payload) => edits.push(payload),
+      })
+    );
+
+    expect(result.error.message).toBe("post-reply failure");
+    expect(replies).toHaveLength(1);
+    expect(edits).toHaveLength(1);
+    const text = expectV2ErrorContainer(edits[0], { ephemeral: false });
+    expect(text).toContain(COMMAND_ERROR);
+  });
+
+  test("uses the matching private V2 error container for selects and modals", async () => {
     const replies = [];
     const client = clientWithCommands({
       ping: {
@@ -315,17 +393,26 @@ describe("interaction router", () => {
       })
     );
 
-    expect(replies[0]).toEqual({
-      content: SELECT_ERROR,
-      flags: MessageFlags.Ephemeral,
-    });
-    expect(replies[1]).toEqual({
-      content: MODAL_ERROR,
-      flags: MessageFlags.Ephemeral,
-    });
+    expect(replies).toHaveLength(2);
+    expect(expectV2ErrorContainer(replies[0], { ephemeral: true })).toContain(
+      SELECT_ERROR
+    );
+    expect(expectV2ErrorContainer(replies[1], { ephemeral: true })).toContain(
+      MODAL_ERROR
+    );
   });
 
-  test("denies a non-mod running a Moderator command", async () => {
+  test("clamps oversized V2 error payloads within Discord text and component limits", () => {
+    const payload = buildErrorReplyPayload("x".repeat(MAX_V2_TEXT_CHARS + 500), {
+      heading: "Something went wrong",
+      ephemeral: true,
+    });
+    const text = expectV2ErrorContainer(payload, { ephemeral: true });
+    expect(text.length).toBe(MAX_V2_TEXT_CHARS);
+    expect(text.endsWith("...")).toBe(true);
+  });
+
+  test("denies a non-mod running a Moderator command with a private V2 container", async () => {
     const executed = [];
     const replies = [];
     const client = permissionClient({
@@ -351,8 +438,77 @@ describe("interaction router", () => {
 
     expect(result.denied).toBe(true);
     expect(executed).toEqual([]);
-    expect(replies[0].content).toContain("permission");
-    expect(replies[0].flags).toBe(MessageFlags.Ephemeral);
+    expect(replies).toHaveLength(1);
+    const text = expectV2ErrorContainer(replies[0], { ephemeral: true });
+    expect(text).toContain("permission");
+    expect(text).toContain("Moderator");
+  });
+
+  test("denies unauthorized button, select, and modal interactions with private V2 containers", async () => {
+    const replies = [];
+    const client = permissionClient({
+      lock: {
+        conf: { permLevel: "Moderator" },
+        async button() {},
+        async selectMenu() {},
+        async modal() {},
+      },
+    });
+
+    for (const overrides of [
+      { isButton: () => true, customId: "lock:btn" },
+      { isAnySelectMenu: () => true, customId: "lock:sel" },
+      { isModalSubmit: () => true, customId: "lock:mod" },
+    ]) {
+      const result = await routeInteraction(
+        client,
+        baseInteraction({
+          ...overrides,
+          guild: guildWithRoles(),
+          member: memberWithRoles(),
+          user: { id: "user-1" },
+          reply: async (payload) => replies.push(payload),
+        })
+      );
+      expect(result.denied).toBe(true);
+    }
+
+    expect(replies).toHaveLength(3);
+    for (const payload of replies) {
+      const text = expectV2ErrorContainer(payload, { ephemeral: true });
+      expect(text).toContain("permission");
+      expect(text).toContain("Moderator");
+    }
+  });
+
+  test("keeps autocomplete permission denials silent", async () => {
+    const responses = [];
+    const replies = [];
+    const defers = [];
+    const client = permissionClient({
+      lock: {
+        conf: { permLevel: "Moderator" },
+        async autocomplete() {},
+      },
+    });
+
+    const result = await routeInteraction(
+      client,
+      baseInteraction({
+        isAutocomplete: () => true,
+        commandName: "lock",
+        guild: guildWithRoles(),
+        member: memberWithRoles(),
+        respond: async (choices) => responses.push(choices),
+        reply: async (payload) => replies.push(payload),
+        deferReply: async (payload) => defers.push(payload),
+      })
+    );
+
+    expect(result.denied).toBe(true);
+    expect(responses).toEqual([[]]);
+    expect(replies).toEqual([]);
+    expect(defers).toEqual([]);
   });
 
   test("allows a mod to run a Moderator command", async () => {

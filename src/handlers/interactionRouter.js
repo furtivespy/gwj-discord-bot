@@ -1,4 +1,5 @@
-import { MessageFlags } from "discord.js";
+import { ContainerBuilder, MessageFlags, TextDisplayBuilder } from "discord.js";
+import { MAX_V2_TEXT_CHARS, truncateText } from "../util/discordV2.js";
 import {
   checkCommandPermission,
   permissionContext,
@@ -11,6 +12,9 @@ const COMMAND_ERROR = "There was an error while executing this command!";
 const BUTTON_ERROR = "There was an error while processing this button!";
 const SELECT_ERROR = "There was an error while processing this select menu!";
 const MODAL_ERROR = "There was an error while processing this modal!";
+const ERROR_ACCENT_COLOR = 0xed4245;
+const ERROR_HEADING = "Something went wrong";
+const PERMISSION_DENIED_HEADING = "Permission denied";
 
 function isSelectMenu(interaction) {
   if (typeof interaction.isAnySelectMenu === "function") {
@@ -99,14 +103,32 @@ function errorContent(kind) {
   }
 }
 
-async function sendErrorReply(interaction, content) {
+function buildErrorReplyPayload(content, { heading, ephemeral = true } = {}) {
+  const text = [heading ? `### ${heading}` : "", String(content ?? "").trim()]
+    .filter(Boolean)
+    .join("\n");
+  const safeText = truncateText(text || COMMAND_ERROR, MAX_V2_TEXT_CHARS);
+  const container = new ContainerBuilder()
+    .setAccentColor(ERROR_ACCENT_COLOR)
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(safeText));
+
+  return {
+    components: [container],
+    flags: ephemeral
+      ? MessageFlags.Ephemeral | MessageFlags.IsComponentsV2
+      : MessageFlags.IsComponentsV2,
+  };
+}
+
+async function sendErrorReply(interaction, content, options = {}) {
   if (interaction.deferred || interaction.replied) {
-    return interaction.editReply({ content });
+    return interaction.editReply(
+      buildErrorReplyPayload(content, { ...options, ephemeral: false })
+    );
   }
-  return interaction.reply({
-    content,
-    flags: MessageFlags.Ephemeral,
-  });
+  return interaction.reply(
+    buildErrorReplyPayload(content, { ...options, ephemeral: true })
+  );
 }
 
 function attachSettings(client, interaction) {
@@ -140,7 +162,9 @@ async function denyPermission(interaction, kind, permission) {
     return;
   }
   if (shouldSendPermissionNotice(interaction.settings)) {
-    await sendErrorReply(interaction, permission.message);
+    await sendErrorReply(interaction, permission.message, {
+      heading: PERMISSION_DENIED_HEADING,
+    });
     return;
   }
   // systemNotice "false" suppresses the denial text, but Discord still needs
@@ -202,7 +226,9 @@ async function routeInteraction(client, interaction) {
   } catch (error) {
     client.logger?.error(error, "interactionCreate");
     try {
-      await sendErrorReply(interaction, errorContent(kind));
+      await sendErrorReply(interaction, errorContent(kind), {
+        heading: ERROR_HEADING,
+      });
     } catch (replyError) {
       client.logger?.error(replyError, "interactionCreate");
     }
@@ -219,6 +245,8 @@ export {
   commandNameFromCustomId,
   interactionKind,
   evaluatePermission,
+  buildErrorReplyPayload,
+  sendErrorReply,
   COMMAND_ERROR,
   BUTTON_ERROR,
   SELECT_ERROR,
