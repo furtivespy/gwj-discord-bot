@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { Collection, MessageFlags, PermissionsBitField } from "discord.js";
+import { Collection, ComponentType, MessageFlags, PermissionsBitField } from "discord.js";
 import permLevels from "../src/config.permissionLevels.js";
 import Settings from "../src/commands/slash/settings.js";
 import { routeInteraction } from "../src/handlers/interactionRouter.js";
 import { registerSlashCommands } from "../src/handlers/slashcommands.js";
+import { walkV2Components } from "../src/util/discordV2.js";
 import {
   buildLevelCache,
   checkCommandPermission,
@@ -250,6 +251,16 @@ describe("interaction router with QA_UNLOCK_ADMIN_COMMANDS", () => {
     expect(replies).toEqual([{ content: "settings-ok" }]);
   });
 
+  function v2Text(payload) {
+    const parts = [];
+    walkV2Components(payload?.components, (comp) => {
+      if (comp.type === ComponentType.TextDisplay && typeof comp.content === "string") {
+        parts.push(comp.content);
+      }
+    });
+    return parts.join("\n");
+  }
+
   test("still rejects a non-admin when the env override is unset", async () => {
     const replies = [];
     const result = await routeInteraction(
@@ -257,8 +268,12 @@ describe("interaction router with QA_UNLOCK_ADMIN_COMMANDS", () => {
       chatInput("settings", replies)
     );
     expect(result.denied).toBe(true);
-    expect(replies[0].content).toContain("permission");
-    expect(replies[0].flags).toBe(MessageFlags.Ephemeral);
+    expect(replies[0].content).toBeUndefined();
+    expect(replies[0].embeds).toBeUndefined();
+    expect(v2Text(replies[0])).toContain("permission");
+    expect(replies[0].flags).toBe(
+      MessageFlags.Ephemeral | MessageFlags.IsComponentsV2
+    );
   });
 
   test("still rejects a non-owner from a Bot Owner command when unlocked", async () => {
@@ -268,7 +283,12 @@ describe("interaction router with QA_UNLOCK_ADMIN_COMMANDS", () => {
       chatInput("owner-only", replies)
     );
     expect(result.denied).toBe(true);
-    expect(replies[0].content).toContain("Bot Owner");
+    expect(replies[0].content).toBeUndefined();
+    expect(replies[0].embeds).toBeUndefined();
+    expect(v2Text(replies[0])).toContain("Bot Owner");
+    expect(replies[0].flags).toBe(
+      MessageFlags.Ephemeral | MessageFlags.IsComponentsV2
+    );
   });
 });
 
